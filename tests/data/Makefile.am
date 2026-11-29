@@ -1713,6 +1713,7 @@ TESTCASES = \
   test1801 \
   test1802 \
   test1816 \
+  test1817 \
   test1827 \
   test1847 \
   test1848 \
@@ -2015,6 +2016,7 @@ TESTCASES = \
   test2924 \
   test2952 \
   test2967 \
+  test2968 \
   test3000 \
   test3001 \
   test3002 \
@@ -2068,6 +2070,9 @@ TESTCASES = \
   test3106 \
   test3107 \
   test3109 \
+  test3110 \
+  test3111 \
+  test3112 \
   test3150 \
   test3173 \
   test3200 \

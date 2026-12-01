@@ -65,6 +65,10 @@ static time_t hsts_debugtime(void *unused)
 #define time(x) hsts_debugtime(x)
 #endif
 
+/*
+ * @unittest 1660
+ * @unittest 1674
+ */
 struct hsts *Curl_hsts_init(void)
 {
   struct hsts *h = curlx_calloc(1, sizeof(struct hsts));
@@ -76,6 +80,10 @@ struct hsts *Curl_hsts_init(void)
 
 #define hsts_free(x) curlx_free(x)
 
+/*
+ * @unittest 1660
+ * @unittest 1674
+ */
 void Curl_hsts_cleanup(struct hsts **hp)
 {
   struct hsts *h = *hp;
@@ -146,6 +154,8 @@ UNITTEST struct stsentry *hsts_check(struct hsts *h, const char *hostname,
 
 /* Copy all live entries from src into dst. Used by curl_easy_duphandle so the
  * clone inherits entries learned at runtime. E.g. Strict-Transport-Security.
+ *
+ * @unittest 1660
  */
 CURLcode Curl_hsts_copy(struct hsts *dst, struct hsts *src)
 {
@@ -221,6 +231,7 @@ UNITTEST struct stsentry *hsts_check(struct hsts *h, const char *hostname,
   return bestsub;
 }
 
+/* @unittest 1660 */
 CURLcode Curl_hsts_parse(struct hsts *h, const char *hostname,
                          const char *header)
 {
@@ -379,6 +390,9 @@ static void hsts_out(struct stsentry *sts, FILE *fp)
 
 /*
  * Curl_https_save() writes the HSTS cache to file and callback.
+ *
+ * @unittest 1660
+ * @unittest 1674
  */
 CURLcode Curl_hsts_save(struct Curl_easy *data, struct hsts *h,
                         const char *file)
@@ -615,6 +629,9 @@ static CURLcode hsts_load(struct hsts *h, const char *file)
 
 /*
  * Curl_hsts_loadfile() loads HSTS from file
+ *
+ * @unittest 1660
+ * @unittest 1674
  */
 CURLcode Curl_hsts_loadfile(struct Curl_easy *data,
                             struct hsts *h, const char *file)
@@ -634,18 +651,20 @@ CURLcode Curl_hsts_loadcb(struct Curl_easy *data, struct hsts *h)
   return CURLE_OK;
 }
 
-CURLcode Curl_hsts_loadfiles(struct Curl_easy *data)
+CURLcode Curl_hsts_loadfiles(struct Curl_easy *data,
+                             struct Curl_frzn_strs *files)
 {
   CURLcode result = CURLE_OK;
-  struct curl_slist *l = data->state.hstslist;
-  if(l) {
+  size_t i;
+  if(Curl_frzn_strs_count(files)) {
     Curl_share_lock(data, CURL_LOCK_DATA_HSTS, CURL_LOCK_ACCESS_SINGLE);
-
-    while(l) {
-      result = Curl_hsts_loadfile(data, data->hsts, l->data);
-      if(result)
-        break;
-      l = l->next;
+    for(i = 0; i < Curl_frzn_strs_count(files); ++i) {
+      const char *filepath = Curl_frzn_strs_get_str(files, i);
+      if(filepath) {
+        result = Curl_hsts_loadfile(data, data->hsts, filepath);
+        if(result)
+          break;
+      }
     }
     Curl_share_unlock(data, CURL_LOCK_DATA_HSTS);
   }

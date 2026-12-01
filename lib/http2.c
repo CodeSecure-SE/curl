@@ -497,7 +497,7 @@ static int h2_client_new(struct Curl_cfilter *cf,
 }
 
 /*
- * Returns nonzero if current HTTP/2 session should be closed.
+ * Returns non-zero if current HTTP/2 session should be closed.
  */
 static int should_close_session(struct cf_h2_ctx *ctx)
 {
@@ -2612,6 +2612,7 @@ static void cf_h2_destroy(struct Curl_cfilter *cf, struct Curl_easy *data)
   }
 }
 
+/* @unittest 2642 */
 static CURLcode cf_h2_shutdown(struct Curl_cfilter *cf,
                                struct Curl_easy *data, bool *done)
 {
@@ -2910,6 +2911,7 @@ CURLcode Curl_http2_switch_at(struct Curl_easy *data, struct Curl_cfilter *cf)
   return http2_cfilter_insert_after(cf, data, FALSE);
 }
 
+/* @unittest 2642 */
 CURLcode Curl_http2_upgrade(struct Curl_easy *data,
                             const char *mem, size_t nread)
 {

@@ -213,7 +213,7 @@ static CURLcode sendrecv_dl(struct Curl_easy *data,
 
     if(!safe_eos) {
       /* When the connection handles End-Of-Stream (EOS) safely
-       * AND we either don't do a range request OR we are HTTP
+       * AND we either do not do a range request OR we are HTTP
        * (in HTTP, ranged downloads retrieve the right amount),
        * we do not have to watch the amount we try to receive.
        * This changes only in one direction. */
@@ -510,12 +510,14 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
     Curl_cookie_run(data); /* activate */
 
   /* If there is a list of host pairs to deal with */
-  if(!result && data->set.resolve && !data->state.resolve_loaded)
+  if(!result && data->set.a.resolve && !data->state.resolve_loaded)
     result = Curl_loadhostpairs(data);
 
+#ifndef CURL_DISABLE_HSTS
   if(!result)
     /* If there is a list of hsts files to read */
-    result = Curl_hsts_loadfiles(data);
+    result = Curl_hsts_loadfiles(data, data->set.a.hsts_files);
+#endif
 
   if(!result) {
     /* Allow data->set.use_port to set which port to use. This needs to be
@@ -534,6 +536,10 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
     Curl_initinfo(data); /* reset session-specific information "variables" */
     Curl_pgrsResetTransferSizes(data);
     Curl_pgrsStart(data, NULL);
+    /* Start rate limiting afresh: a handle reused for another transfer
+       must not carry over the time step and tokens of an earlier one */
+    Curl_rlimit_start(&data->progress.dl.rlimit, Curl_pgrs_now(data), -1);
+    Curl_rlimit_start(&data->progress.ul.rlimit, Curl_pgrs_now(data), -1);
 
     /* In case the handle is reused and an authentication method was picked
        in the session we need to make sure we only use the one(s) we now

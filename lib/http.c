@@ -2140,7 +2140,7 @@ static CURLcode set_post_reader(struct Curl_easy *data, Curl_HttpReq httpreq)
   switch(httpreq) {
 #ifndef CURL_DISABLE_MIME
   case HTTPREQ_POST_MIME:
-    data->state.mimepost = data->set.mimepostp;
+    data->state.mimepost = data->set.a.mimepostp;
     break;
 #endif
 #ifndef CURL_DISABLE_FORM_API
@@ -2788,7 +2788,7 @@ static CURLcode http_add_hd(struct Curl_easy *data,
     break;
 
   case H1_HD_TE:
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
     if(!Curl_checkheaders(data, STRCONST("TE")) &&
        data->set.http_transfer_encoding) {
       data->state.http_hd_te = TRUE;
@@ -2966,9 +2966,10 @@ typedef enum {
 } statusline;
 
 /* Check a string for a prefix. Check no more than 'len' bytes */
-static bool checkprefixmax(const char *prefix, const char *buffer, size_t len)
+static bool checkprefixmax(const char *prefix, size_t plen,
+                           const char *buffer, size_t blen)
 {
-  size_t ch = CURLMIN(strlen(prefix), len);
+  size_t ch = CURLMIN(plen, blen);
   return curl_strnequal(prefix, buffer, ch);
 }
 
@@ -2980,19 +2981,19 @@ static bool checkprefixmax(const char *prefix, const char *buffer, size_t len)
 static statusline checkhttpprefix(struct Curl_easy *data,
                                   const char *s, size_t len)
 {
-  struct curl_slist *head = data->set.http200aliases;
   statusline rc = STATUS_BAD;
   statusline onmatch = len >= 5 ? STATUS_DONE : STATUS_UNKNOWN;
+  size_t i;
 
-  while(head) {
-    if(checkprefixmax(head->data, s, len)) {
+  for(i = 0; i < Curl_frzn_strs_count(data->set.a.http200aliases); ++i) {
+    struct Curl_str *alias = Curl_frzn_strs_get(data->set.a.http200aliases, i);
+    if(alias && checkprefixmax(alias->str, alias->len, s, len)) {
       rc = onmatch;
       break;
     }
-    head = head->next;
   }
 
-  if((rc != STATUS_DONE) && checkprefixmax("HTTP/", s, len))
+  if((rc != STATUS_DONE) && checkprefixmax(STRCONST("HTTP/"), s, len))
     rc = onmatch;
 
   return rc;
@@ -3005,7 +3006,7 @@ static statusline checkrtspprefix(struct Curl_easy *data,
   statusline status = STATUS_BAD;
   statusline onmatch = len >= 5 ? STATUS_DONE : STATUS_UNKNOWN;
   (void)data;
-  if(checkprefixmax("RTSP/", s, len))
+  if(checkprefixmax(STRCONST("RTSP/"), s, len))
     status = onmatch;
 
   return status;
@@ -3048,19 +3049,19 @@ static CURLcode http_header_a(struct Curl_easy *data,
                               const char *hd, size_t hdlen)
 {
 #ifndef CURL_DISABLE_ALTSVC
-  const char *v;
-  v = (data->asi &&
-       (Curl_xfer_is_secure(data) ||
+  struct SingleRequest *k = &data->req;
+  const char *v = (data->asi && (k->httpcode/100 >= 2) &&
+                   (Curl_xfer_is_secure(data) ||
 #ifdef DEBUGBUILD
-        /* allow debug builds to circumvent the HTTPS restriction */
-        getenv("CURL_ALTSVC_HTTP")
+                    /* allow debug builds to circumvent the HTTPS
+                       restriction */
+                    getenv("CURL_ALTSVC_HTTP")
 #else
-        0
+                    0
 #endif
-         )) ? HD_VAL(hd, hdlen, "Alt-Svc:") : NULL;
+                     )) ? HD_VAL(hd, hdlen, "Alt-Svc:") : NULL;
   if(v) {
     /* the ALPN of the current request */
-    struct SingleRequest *k = &data->req;
     enum alpnid id = (k->httpversion == 30) ? ALPN_h3 :
       (k->httpversion == 20) ? ALPN_h2 : ALPN_h1;
     return Curl_altsvc_parse(data, data->asi, v, data->state.origin, id);
@@ -3141,7 +3142,7 @@ static CURLcode http_header_c(struct Curl_easy *data,
   }
   /* check for Content-Type: header lines to get the MIME-type */
   v = HD_VAL(hd, hdlen, "Content-Type:");
-  if(v) {
+  if(v && (k->httpcode/100 >= 2)) {
     char *contenttype = Curl_copy_header_value(hd);
     if(!contenttype)
       return CURLE_OUT_OF_MEMORY;
@@ -3292,7 +3293,7 @@ static CURLcode http_header_p(struct Curl_easy *data,
 
 #ifndef CURL_DISABLE_PROXY
   const char *v = HD_VAL(hd, hdlen, "Proxy-Connection:");
-  if(v) {
+  if(v && (k->httpcode/100 >= 2)) {
     struct connectdata *conn = data->conn;
     if((k->httpversion == 10) && conn->http_proxy.peer &&
        HD_IS_AND_SAYS(hd, hdlen, "Proxy-Connection:", "keep-alive")) {
@@ -3334,7 +3335,7 @@ static CURLcode http_header_p(struct Curl_easy *data,
     return result;
   }
 #ifdef USE_SPNEGO
-  if(HD_IS(hd, hdlen, "Persistent-Auth:")) {
+  if(HD_IS(hd, hdlen, "Persistent-Auth:") && (k->httpcode/100 >= 2)) {
     struct connectdata *conn = data->conn;
     struct negotiatedata *negdata = Curl_auth_nego_get(conn, FALSE);
     struct auth *authp = &data->state.authhost;
@@ -3362,7 +3363,7 @@ static CURLcode http_header_r(struct Curl_easy *data,
                               const char *hd, size_t hdlen)
 {
   const char *v = HD_VAL(hd, hdlen, "Retry-After:");
-  if(v) {
+  if(v && (data->req.httpcode/100 >= 2)) {
     /* Retry-After = HTTP-date / delay-seconds */
     curl_off_t retry_after = 0; /* zero for unknown or "now" */
     time_t date = 0;
@@ -3426,7 +3427,7 @@ static CURLcode http_header_s(struct Curl_easy *data,
 #endif
 #ifndef CURL_DISABLE_HSTS
   /* If enabled, the header is incoming and this is over HTTPS */
-  v = (data->hsts &&
+  v = (data->hsts && (data->req.httpcode/100 >= 2) &&
        (Curl_xfer_is_secure(data) ||
 #ifdef DEBUGBUILD
         /* allow debug builds to circumvent the HTTPS restriction */

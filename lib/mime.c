@@ -755,6 +755,10 @@ static size_t read_part_content(curl_mimepart *part, char *buffer,
     }
   }
 
+  if(!sz && part->datasize != (curl_off_t)-1 &&
+     part->state.offset < part->datasize)
+    sz = READ_ERROR;
+
   switch(sz) {
   case STOP_FILLING:
     break;
@@ -1469,23 +1473,18 @@ CURLcode curl_mime_encoder(curl_mimepart *part, const char *encoding)
 CURLcode curl_mime_headers(curl_mimepart *part,
                            struct curl_slist *headers, int take_ownership)
 {
-  CURLcode result = CURLE_OK;
-  if(!part) {
-    result = CURLE_BAD_FUNCTION_ARGUMENT;
-    goto out;
-  }
+  if(!part)
+    return CURLE_BAD_FUNCTION_ARGUMENT;
 
   Curl_frzn_strs_safefree(&part->userheaders);
   if(headers) {
     part->userheaders = Curl_frzn_strs_from_slist(headers);
     if(!part->userheaders)
-      result = CURLE_OUT_OF_MEMORY;
+      return CURLE_OUT_OF_MEMORY;
+    if(take_ownership)
+      curl_slist_free_all(headers);
   }
-
-out:
-  if(take_ownership)
-    curl_slist_free_all(headers);
-  return result;
+  return CURLE_OK;
 }
 
 CURLcode Curl_mime_frzn_headers(curl_mimepart *part,

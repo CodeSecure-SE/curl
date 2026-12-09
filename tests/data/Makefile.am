@@ -2127,6 +2127,7 @@ TESTCASES = \
   test3232 \
   test3233 \
   test3234 \
+  test3235 \
   test3240 \
   test3271 \
   test3300 \
@@ -2137,6 +2138,7 @@ TESTCASES = \
   test3305 \
   test3306 \
   test3307 \
+  test3308 \
   \
   test3400 \
   test3401 \
@@ -2210,7 +2212,8 @@ TESTCASES = \
   test5034 \
   test5035 \
   test5036 \
-  test5037
+  test5037 \
+  test5038
 
 EXTRA_DIST = \
   $(TESTCASES) \

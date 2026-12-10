@@ -1803,8 +1803,10 @@ TESTCASES = \
   test1983 \
   test1984 \
   test1985 \
+  test1988 \
   test1989 \
   test1990 \
+  test1991 \
   test1997 \
   test2000 \
   test2001 \
@@ -2149,6 +2151,7 @@ TESTCASES = \
   test3598 \
   test3611 \
   test3612 \
+  test3709 \
   test3772 \
   test3773 \
   test3774 \

@@ -1709,6 +1709,7 @@ TESTCASES = \
   test1724 \
   test1725 \
   test1726 \
+  test1727 \
   test1731 \
   test1737 \
   test1740 \
@@ -2169,6 +2170,7 @@ TESTCASES = \
   test4001 \
   test4039 \
   test4040 \
+  test4217 \
   test4271 \
   test4272 \
   test4273 \

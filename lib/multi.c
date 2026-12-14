@@ -2066,8 +2066,12 @@ static CURLMcode multistate_performing(struct Curl_easy *data,
   if(mspeed_check(data) == CURLE_AGAIN)
     return CURLM_OK;
 
+  if(data->req.writer.needs_flush)
+    result = Curl_client_flush(data, FALSE);
+
   /* read/write data if it is ready to do so */
-  result = Curl_sendrecv(data);
+  if(!result)
+    result = Curl_sendrecv(data);
 
   if(data->req.done || (result == CURLE_RECV_ERROR)) {
     /* If CURLE_RECV_ERROR happens early enough, we assume it was a race
@@ -2129,7 +2133,9 @@ static CURLMcode multistate_performing(struct Curl_easy *data,
      * connection.
      */
 
-    if(!(data->conn->scheme->flags & PROTOPT_DUAL) &&
+    if(result == CURLE_OPERATION_TIMEDOUT)
+      connclose(data->conn);
+    else if(!(data->conn->scheme->flags & PROTOPT_DUAL) &&
        result != CURLE_HTTP2_STREAM)
       streamclose(data->conn);
 
@@ -2341,7 +2347,9 @@ static CURLMcode multistate_ratelimiting(struct Curl_easy *data,
   result = Curl_pgrsCheck(data);
 
   if(result) {
-    if(!(data->conn->scheme->flags & PROTOPT_DUAL) &&
+    if(result == CURLE_OPERATION_TIMEDOUT)
+      connclose(data->conn);
+    else if(!(data->conn->scheme->flags & PROTOPT_DUAL) &&
        result != CURLE_HTTP2_STREAM)
       streamclose(data->conn);
 

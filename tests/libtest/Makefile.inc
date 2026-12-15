@@ -237,6 +237,7 @@ TESTS_C = \
   lib1597.c \
   lib1598.c \
   lib1599.c \
+  lib1600.c \
   lib1605.c \
   lib1616.c \
   lib1647.c \
@@ -306,6 +307,7 @@ TESTS_C = \
   lib1989.c \
   lib1990.c \
   lib1991.c \
+  lib1992.c \
   lib1994.c \
   lib2023.c \
   lib2082.c \

@@ -2565,6 +2565,8 @@ static CURLcode http_firstwrite(struct Curl_easy *data)
   struct SingleRequest *k = &data->req;
 
   if(data->req.newurl) {
+    /* the body of this response is not for the application */
+    k->ignorebody = TRUE;
     if(conn->bits.close) {
       /* Abort after the headers if "follow Location" is set
          and we are set to close anyway. */
@@ -2574,16 +2576,16 @@ static CURLcode http_firstwrite(struct Curl_easy *data)
     }
     /* We have a new URL to load, but since we want to be able to reuse this
        connection properly, we read the full response in "ignore more" */
-    k->ignorebody = TRUE;
     infof(data, "Ignoring the response-body");
   }
   if(data->state.resume_from && !k->content_range &&
      (data->state.httpreq == HTTPREQ_GET) &&
      !k->ignorebody) {
 
-    if(k->size == data->state.resume_from) {
+    if((k->httpcode != 206) && (k->size == data->state.resume_from)) {
       /* The resume point is at the end of file, consider this fine even if it
-         does not allow resume from here. */
+         does not allow resume from here. A 206 carries only a part of the
+         file, so its size says nothing about the file size. */
       infof(data, "The entire document is already downloaded");
       streamclose(conn);
       /* Abort download */
@@ -3125,21 +3127,6 @@ static CURLcode http_header_c(struct Curl_easy *data,
      */
     return Curl_build_unencoding_stack(data, v, FALSE);
   }
-  /* check for Content-Type: header lines to get the MIME-type */
-  v = HD_VAL(hd, hdlen, "Content-Type:");
-  if(v && (k->httpcode/100 >= 2)) {
-    char *contenttype = Curl_copy_header_value(hd);
-    if(!contenttype)
-      return CURLE_OUT_OF_MEMORY;
-    if(!*contenttype)
-      /* ignore empty data */
-      curlx_free(contenttype);
-    else {
-      curlx_free(data->info.contenttype);
-      data->info.contenttype = contenttype;
-    }
-    return CURLE_OK;
-  }
   if((k->httpversion < 20) &&
      HD_IS_AND_SAYS(hd, hdlen, "Connection:", "close")) {
     /*
@@ -3422,8 +3409,11 @@ static CURLcode http_header_s(struct Curl_easy *data,
 #endif
          )
     ) ? HD_VAL(hd, hdlen, "Strict-Transport-Security:") : NULL;
-  if(v) {
-    CURLcode result = Curl_hsts_parse(
+  if(v && !data->req.hsts_header_seen) {
+    CURLcode result;
+    /* RFC 6797 section 8.1: process only the first STS header field. */
+    data->req.hsts_header_seen = TRUE;
+    result = Curl_hsts_parse(
       data->hsts, data->state.origin->hostname, v);
     if(result) {
       if(result == CURLE_OUT_OF_MEMORY)
@@ -4101,6 +4091,7 @@ static CURLcode http_rw_hd(struct Curl_easy *data,
        or else we consider this to be the body right away! */
     bool fine_statusline = FALSE;
 
+    k->hsts_header_seen = FALSE;
     k->httpversion = 0; /* Do not know yet */
     if(data->conn->scheme->protocol & PROTO_FAMILY_HTTP) {
       /*

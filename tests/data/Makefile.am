@@ -1724,6 +1724,7 @@ TESTCASES = \
   test1754 \
   test1755 \
   test1756 \
+  test1757 \
   test1790 \
   test1791 \
   test1792 \
@@ -1820,6 +1821,7 @@ TESTCASES = \
   test1991 \
   test1992 \
   test1994 \
+  test1995 \
   test1997 \
   test2000 \
   test2001 \
@@ -2013,11 +2015,13 @@ TESTCASES = \
   test2605 \
   test2606 \
   test2607 \
+  test2608 \
   test2622 \
   test2637 \
   test2640 \
   test2641 \
   test2642 \
+  test2644 \
   test2700 \
   test2701 \
   test2702 \
@@ -2190,6 +2194,7 @@ TESTCASES = \
   test3425 \
   test3426 \
   test3427 \
+  test3451 \
   test3500 \
   test3555 \
   test3595 \

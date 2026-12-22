@@ -555,12 +555,14 @@ TESTCASES = \
   test545 \
   test546 \
   test547 \
+  test548 \
   test549 \
   test550 \
   test551 \
   test552 \
   test553 \
   test554 \
+  test555 \
   test556 \
   test557 \
   test558 \
@@ -1841,6 +1843,7 @@ TESTCASES = \
   test2013 \
   test2014 \
   test2015 \
+  test2016 \
   test2023 \
   test2024 \
   test2026 \
@@ -2001,6 +2004,7 @@ TESTCASES = \
   test2429 \
   test2440 \
   test2441 \
+  test2442 \
   test2453 \
   test2471 \
   test2472 \

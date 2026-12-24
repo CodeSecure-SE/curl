@@ -64,47 +64,47 @@
 #endif
 
 const struct multi_xfer_state mxfer_state[MSTATE_LAST] = {
-  /* properties          terminal  conn   leave-loop  */
-  /*                          timeout pollset  */
-  { MSTDEF(INIT),            0,  0,  0,  0,  0, },
+  /* properties           conn   timeout leave-loop  */
+  /*                         terminal pollset upd_pgrs */
+  { MSTDEF(INIT),            0,  0,  0,  0,  0,  0, },
     /* -> SETUP */
-  { MSTDEF(SETUP),           0,  0,  0,  0,  0, },
+  { MSTDEF(SETUP),           0,  0,  0,  0,  0,  0, },
     /* -> CONNECT */
-  { MSTDEF(PENDING),         0,  1,  0,  0,  1, },
+  { MSTDEF(PENDING),         0,  0,  1,  0,  1,  0, },
     /* -> CONNECT */
-  { MSTDEF(CONNECT),         0,  1,  0,  0,  0, },
+  { MSTDEF(CONNECT),         0,  0,  1,  0,  0,  1, },
     /* -> CONNECTING, PENDING, PROTOCONNECT */
-  { MSTDEF(CONNECTING),      0,  1,  1,  1,  0, },
+  { MSTDEF(CONNECTING),      1,  0,  1,  1,  0,  1, },
     /* -> PROTOCONNECT */
-  { MSTDEF(PROTOCONNECT),    0,  1,  1,  1,  0, },
+  { MSTDEF(PROTOCONNECT),    1,  0,  1,  1,  0,  1, },
     /* -> PROTOCONNECTING, DO */
-  { MSTDEF(PROTOCONNECTING), 0,  1,  1,  1,  0, },
+  { MSTDEF(PROTOCONNECTING), 1,  0,  1,  1,  0,  1, },
     /* -> DO */
-  { MSTDEF(DO),              0,  1,  1,  1,  0, },
+  { MSTDEF(DO),              1,  0,  1,  1,  0,  1, },
     /* -> DID, DOING, RETRY */
-  { MSTDEF(DOING),           0,  1,  1,  1,  0,  },
+  { MSTDEF(DOING),           1,  0,  1,  1,  0,  1,  },
     /* -> DID, DOING_MORE */
-  { MSTDEF(DOING_MORE),      0,  1,  1,  1,  0, },
+  { MSTDEF(DOING_MORE),      1,  0,  1,  1,  0,  1, },
     /* -> DID */
-  { MSTDEF(DID),             0,  1,  1,  1,  0, },
+  { MSTDEF(DID),             1,  0,  1,  1,  0,  1, },
     /* -> PERFORMING */
-  { MSTDEF(PERFORMING),      0,  1,  1,  1,  0, },
+  { MSTDEF(PERFORMING),      1,  0,  1,  1,  0,  1, },
     /* -> FINISH, RATELIMITING, RETRY */
-  { MSTDEF(RATELIMITING),    0,  1,  1,  1,  0, },
+  { MSTDEF(RATELIMITING),    1,  0,  1,  1,  0,  1, },
     /* -> PERFORMING */
-  { MSTDEF(FINISH),          0,  1,  1,  0,  0, },
+  { MSTDEF(FINISH),          1,  0,  1,  0,  0,  1, },
     /* -> DONE, FOLLOW */
-  { MSTDEF(FOLLOW),          0,  0, -1,  0,  0, },
+  { MSTDEF(FOLLOW),         -1,  0,  0,  0,  0,  1, },
     /* -> SETUP, DONE */
-  { MSTDEF(RETRY),           0,  0, -1,  0,  0, },
+  { MSTDEF(RETRY),          -1,  0,  0,  0,  0,  1, },
     /* -> SETUP, DONE */
-  { MSTDEF(DONE),            0,  0,  1,  0,  0, },
+  { MSTDEF(DONE),            1,  0,  0,  0,  0,  1, },
     /* -> COMPLETED */
-  { MSTDEF(FAILED),          0,  0, -1,  0,  0, },
+  { MSTDEF(FAILED),         -1,  0,  0, 0,  0,  0, },
     /* -> COMPLETED */
-  { MSTDEF(COMPLETED),       0,  0,  0,  0,  0, },
+  { MSTDEF(COMPLETED),       0,  0,  0,  0,  0,  0, },
     /* -> MSGSENT */
-  { MSTDEF(MSGSENT),         1,  0,  0,  0,  1, },
+  { MSTDEF(MSGSENT),         0,  1,  0,  0,  1,  0, },
     /* never leaves */
 };
 
@@ -2555,7 +2555,6 @@ static CURLcode mstate_process_done(struct Curl_easy *data)
 
 static CURLcode mstate_process_failed(struct Curl_easy *data)
 {
-  CURLcode result;
   bool dead_connection = FALSE;
 
   multi_posttransfer(data); /* restore SIG_PIPE handling */
@@ -2565,9 +2564,6 @@ static CURLcode mstate_process_failed(struct Curl_easy *data)
     Curl_pgrsTime(data, TIMER_POSTRANSFER);
     Curl_pgrsTime(data, TIMER_STARTTRANSFER);
   }
-
-  if(data->mstate_prev == MSTATE_CONNECT)
-    Curl_pgrsUpdate_nometer(data);
 
   /*
     * The transfer phase returned error, we mark the connection to get closed
@@ -2601,10 +2597,11 @@ static CURLcode mstate_process_failed(struct Curl_easy *data)
       }
     }
   }
-  result = multi_done(data, (CURLcode)data->mstate_result,
+
+  (void)multi_done(data, (CURLcode)data->mstate_result,
     dead_connection || (data->mstate_prev < MSTATE_DO));
   multistate(data, MSTATE_COMPLETED);
-  return result;
+  return CURLE_OK;
 }
 
 static CURLMcode multi_runsingle(struct Curl_multi *multi,
@@ -2764,17 +2761,14 @@ static CURLMcode multi_runsingle(struct Curl_multi *multi,
       result = mstate_handle_timeout(data, pnow, TRUE);
     }
 
-
-    /* if there is still a connection to use, call the progress function */
-    if(!result && data->conn && Curl_conn_is_connected(data->conn)) {
+    /* after having connected, call the progress function */
+    if(!result && mxfer_state[data->mstate].update_pgrs) {
       if(!pnow)
         pnow = Curl_pgrs_now(data);
-      result = Curl_pgrsUpdateX(data, pnow);
-    }
-
-    if(result && (data->mstate < MSTATE_FAILED)) {
-      multistate_error(data, MSTATE_FAILED, result);
-      run_more = TRUE; /* state change */
+      if(data->mstate < MSTATE_PROTOCONNECT)
+        Curl_pgrsUpdate_nometer(data, pnow);
+      else
+        result = Curl_pgrsUpdateX(data, pnow);
     }
 
     if(!result && run_more && (data->mstate == MSTATE_PERFORMING) &&
@@ -2785,12 +2779,27 @@ static CURLMcode multi_runsingle(struct Curl_multi *multi,
       run_more = FALSE;
     }
 
+    /* If any error happened, enter FAILED and process it */
+    if(result) {
+      if(data->mstate < MSTATE_FAILED) {
+        multistate_error(data, MSTATE_FAILED, result);
+        run_more = TRUE;
+      }
+      else {
+        /* An error during FAILED or later states processing.
+         * This is not supposed to happen. */
+        DEBUGASSERT(0);
+        mresult = CURLM_INTERNAL_ERROR;
+        goto out;
+      }
+    }
+
   } while(run_more || multi_ischanged(multi, FALSE));
 
 out:
 #if defined(DEBUGBUILD) && !defined(CURL_DISABLE_VERBOSE_STRINGS)
 
-  if(!run_more && data->mid) {
+  if(!mresult && !run_more && data->mid) {
     /* We should only leave here under certain conditions */
     DEBUGASSERT(mstate_is_consistent(data));
     if(!mxfer_state[data->mstate].is_terminal &&
@@ -3123,7 +3132,7 @@ static CURLMcode multi_run_dirty(struct Curl_multi *multi,
                                  struct Curl_sigpipe_ctx *sigpipe_ctx,
                                  uint32_t *pnum)
 {
-  CURLMcode mresult = CURLM_OK;
+  CURLMcode returncode = CURLM_OK;
   uint32_t mid;
 
   *pnum = 0;
@@ -3131,6 +3140,7 @@ static CURLMcode multi_run_dirty(struct Curl_multi *multi,
     do {
       struct Curl_easy *data = Curl_multi_get_easy(multi, mid);
       if(data) {
+        CURLMcode mresult;
         CURL_TRC_M(data, "multi_run_dirty");
 
         if(!Curl_uint32_bset_contains(&multi->process, mid)) {
@@ -3149,11 +3159,18 @@ static CURLMcode multi_run_dirty(struct Curl_multi *multi,
         /* runsingle() clears the dirty mid */
         mresult = multi_runsingle(multi, data, sigpipe_ctx);
 
-        if(CURLM_OK >= mresult) {
-          /* reassess event handling of data */
+        /* Reassess event handling only after a successful run. */
+        if(CURLM_OK >= mresult)
           mresult = Curl_multi_ev_assess_xfer(multi, data);
-          if(mresult)
-            goto out;
+        if(mresult) {
+          /* keep the first error */
+          if(!returncode)
+            returncode = mresult;
+          if(mresult != CURLM_ABORTED_BY_CALLBACK)
+            break;
+          /* All transfers must fail now. Let the others do so in this call
+             and this one in the next. */
+          Curl_multi_mark_dirty(data);
         }
       }
       else {
@@ -3163,8 +3180,7 @@ static CURLMcode multi_run_dirty(struct Curl_multi *multi,
     } while(Curl_uint32_bset_next(&multi->dirty, mid, &mid));
   }
 
-out:
-  return mresult;
+  return returncode;
 }
 
 static CURLMcode multi_socket(struct Curl_multi *multi,
@@ -3212,9 +3228,11 @@ static CURLMcode multi_socket(struct Curl_multi *multi,
      * first. *Then* kick off processing with a
      * curl_multi_socket_action(TIMEOUT) afterwards. Make sure our
      * admin handle registers its pollset with the callbacks present. */
-    mresult = multi_assess_wakeup(multi);
-    if(mresult)
-      goto out;
+    if(!multi->dead) {
+      mresult = multi_assess_wakeup(multi);
+      if(mresult)
+        goto out;
+    }
   }
 
   curlx_pnow(&now);
